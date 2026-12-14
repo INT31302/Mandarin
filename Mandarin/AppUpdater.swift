@@ -89,7 +89,7 @@ final class AppUpdater {
     }
 
     var displayVersion: String {
-        "v\(currentVersion) (\(currentBuild))"
+        "v\(currentVersion)"
     }
 
     var shortVersionLabel: String {
