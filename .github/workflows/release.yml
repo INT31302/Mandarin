@@ -1,0 +1,116 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Create Release & Optional DMG
+    runs-on: macos-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APP_NAME: Mandarin
+      PROJECT_NAME: Mandarin.xcodeproj
+      SCHEME_NAME: Mandarin
+      REQUIRED_SDK: "27.0"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Extract release notes from CHANGELOG.md
+        shell: bash
+        run: |
+          python3 - "${{ steps.meta.outputs.version }}" "${{ steps.meta.outputs.tag }}" <<'PY'
+          import re, subprocess, sys
+          from pathlib import Path
+
+          version, tag = sys.argv[1], sys.argv[2]
+          changelog = Path("CHANGELOG.md")
+          body = None
+          if changelog.exists():
+              text = changelog.read_text(encoding="utf-8")
+              m = re.search(
+                  rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)",
+                  text,
+                  re.MULTILINE | re.DOTALL,
+              )
+              if m:
+                  body = m.group(1).strip()
+
+          if not body:
+              res = subprocess.run(
+                  ["git", "log", "-n", "20", "--no-merges", "--pretty=format:- %s (%h)"],
+                  capture_output=True,
+                  text=True,
+              )
+              body = res.stdout.strip() or "- 릴리즈 업데이트"
+
+          Path("release-notes.md").write_text(
+              f"## {tag} 변경사항\n\n{body}\n",
+              encoding="utf-8",
+          )
+          PY
+
+      - name: Ensure GitHub Release exists
+        shell: bash
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::notice::Release ${TAG} already exists; preserving existing notes and assets."
+          else
+            gh release create "$TAG" \
+              --title "${APP_NAME} ${TAG}" \
+              --notes-file release-notes.md
+          fi
+
+      - name: Build and upload DMG when runner SDK supports deployment target
+        shell: bash
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VERSION="${{ steps.meta.outputs.version }}"
+          DMG_NAME="${APP_NAME}-${TAG}-macos.dmg"
+
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fxq "$DMG_NAME"; then
+            echo "::notice::${DMG_NAME} is already attached to ${TAG}; skipping CI DMG build."
+            exit 0
+          fi
+
+          SDK_VER="$(xcrun --sdk macosx --show-sdk-version 2>/dev/null || echo "0")"
+          if python3 - "$SDK_VER" "$REQUIRED_SDK" <<'PY'
+          import sys
+          def parse(v): return tuple(int(x) for x in v.split(".") if x.isdigit())
+          sys.exit(0 if parse(sys.argv[1]) >= parse(sys.argv[2]) else 1)
+          PY
+          then
+            chmod +x scripts/release.sh
+            ./scripts/release.sh "$VERSION" --skip-changelog
+            gh release upload "$TAG" "dist/${DMG_NAME}" "dist/${DMG_NAME}.sha256" --clobber
+          else
+            echo "::notice::Runner macOS SDK (${SDK_VER}) is older than required (${REQUIRED_SDK}). Run './scripts/release.sh ${VERSION} --publish' locally to build and attach ${DMG_NAME}."
+          fi
