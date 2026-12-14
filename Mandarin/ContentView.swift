@@ -111,9 +111,32 @@ struct ContentView: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Mandarin")
-                    .font(.system(size: 30, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Mandarin")
+                        .font(.system(size: 30, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+
+                    Text(AppUpdater.shared.shortVersionLabel)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(.white.opacity(0.16), in: Capsule())
+
+                    if let release = AppUpdater.shared.availableRelease {
+                        Button {
+                            openSettings()
+                        } label: {
+                            Label(release.tagName, systemImage: "arrow.down.circle.fill")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(.green.opacity(0.75), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
 
                 Text(session.isWheelVisible ? session.activeMode.title : "Local file converter")
                     .font(.subheadline.weight(.medium))

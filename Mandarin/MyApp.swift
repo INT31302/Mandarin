@@ -12,6 +12,9 @@ struct MyApp: App {
                 .preferredColorScheme(.light)
         }
         .windowResizability(.contentSize)
+        .commands {
+            MandarinUpdateCommands()
+        }
 
         Settings {
             SettingsView()
@@ -27,9 +30,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         session.start()
+        AppUpdater.shared.checkForUpdatesIfNeeded()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+}
+
+private struct MandarinUpdateCommands: Commands {
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") {
+                openSettings()
+                AppUpdater.shared.checkForUpdates(userInitiated: true)
+            }
+        }
     }
 }

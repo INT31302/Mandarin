@@ -24,15 +24,17 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            UpdateSettingsSection(updater: AppUpdater.shared)
+
             Section {
-                Text("Everything stays on your Mac.")
+                Text("Everything stays on your Mac. Only release checks contact GitHub.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .padding(20)
-        .frame(width: 340)
+        .padding(16)
+        .frame(width: 400)
     }
 }
 
